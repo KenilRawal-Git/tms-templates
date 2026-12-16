@@ -3670,7 +3670,7 @@ function qrbPosWord(p){
   if(s==="-"||/^none$/i.test(s))return {word:"",blank:false};
   return {word:s,blank:false};
 }
-function qrbStops(rows){
+function qrbStops(rows,urls){
   const stops=[], warn=[];
   (rows||[]).slice(1).forEach((r,i)=>{
     const naptan=String(r[0]==null?"":r[0]).replace(/\s+/g,"");
@@ -3680,7 +3680,7 @@ function qrbStops(rows){
     const pos=qrbPosWord(r[4]);
     const line2=[street,pos.word].filter(Boolean).join(" ");
     if(pos.blank)warn.push(`${town}, ${street||"(no street)"}: position blank, printed as "adjacent"`);
-    stops.push({naptan,url:QRB_URL+naptan,town,line2,line3:landmark});
+    stops.push({naptan,url:(urls&&urls[i+1])||QRB_URL+naptan,town,line2,line3:landmark});
   });
   return {stops,warn};
 }
@@ -3719,8 +3719,8 @@ function qrbBuild(stops,bg,opt){
 let qrData=null;   // the spreadsheet read: {base, signs:{stops,warn}, vinyls:{stops,warn}}
 function qrSafe(s){return String(s||"").replace(/[^A-Za-z0-9 _.-]+/g," ").replace(/\s+/g," ").trim()||"stops"}
 function qrStops(){
-  qrData.signs=qrbStops(qrData.rows.signs);
-  qrData.vinyls=qrbStops(qrData.rows.vinyls);
+  qrData.signs=qrbStops(qrData.rows.signs,qrData.urls.signs);
+  qrData.vinyls=qrbStops(qrData.rows.vinyls,qrData.urls.vinyls);
   $("qrSigns").disabled=!qrData.signs.stops.length;
   $("qrVinyls").disabled=!qrData.vinyls.stops.length;
 }
@@ -3739,21 +3739,31 @@ function qrPreviews(){
 function qrPaint(){
   const box=$("sheets");
   if(!qrData){box.innerHTML='<p class="pn">Choose the spreadsheet. Its Boards sheet makes the signs and its Vinyls sheet makes the vinyls.</p>';return}
-  const inp=(k,i,c,val,ph)=>`<td><input class="qrin" data-k="${k}" data-r="${i}" data-c="${c}" value="${esc(val)}" placeholder="${ph}" style="width:100%;font:inherit;padding:4px 6px;border:1px solid #c9d0dc;border-radius:6px;box-sizing:border-box"></td>`;
-  const table=k=>{
+  const cellVal=(r,c)=>r[c]==null?"":String(r[c]);
+  const field=(k,i,c,label,val,ph)=>`<label class="qrf">${label}<input class="qrin" data-k="${k}" data-r="${i}" data-c="${c}" value="${esc(val)}" placeholder="${ph}"></label>`;
+  const blocks=k=>{
     const rows=qrData.rows[k].map((r,i)=>[r,i]).filter(([r,i])=>i>0&&String(r[0]==null?"":r[0]).trim());
     if(!rows.length)return `<p class="pn">No ${k==="signs"?"Boards":"Vinyls"} sheet found.</p>`;
-    return `<table class="qrlist"><thead><tr><th>NaPTAN</th><th>Town</th><th>Street</th><th>Landmark</th><th>Position</th></tr></thead><tbody>${rows.map(([r,i])=>{
-      const v=c=>r[c]==null?"":String(r[c]);
-      const miss=!v(1).trim()||!v(2).trim();
-      return `<tr${miss?' style="background:#fff4d6"':''}><td><code>${esc(v(0).replace(/\s+/g,""))}</code></td>${inp(k,i,1,v(1),"Town")}${inp(k,i,2,v(2),"Street")}${inp(k,i,3,v(3),"Landmark")}${inp(k,i,4,v(4),"adjacent")}</tr>`}).join("")}</tbody></table>`;
+    return rows.map(([r,i],p)=>{
+      const naptan=cellVal(r,0).replace(/\s+/g,""), town=cellVal(r,1), street=cellVal(r,2), land=cellVal(r,3), pos=cellVal(r,4);
+      const url=(qrData.urls[k]&&qrData.urls[k][i])||QRB_URL+naptan;
+      const miss=!town.trim()||!street.trim();
+      return `<details class="qrblk"${miss?" open":""}><summary><span class="qrpg">Page ${p+1}</span><span class="qrtn"><b>${esc(town||"(no town)")}</b><small>${esc([street,pos].filter(Boolean).join(" "))}${land?" · "+esc(land):""}</small></span></summary>
+        <div class="qrbody">
+          <label class="qrf">QR link<input class="qrin" data-k="${k}" data-r="${i}" data-c="url" value="${esc(url)}"></label>
+          ${field(k,i,1,"Stop name (town)",town,"Town")}
+          ${field(k,i,2,"Street",street,"Street")}
+          ${field(k,i,4,"Position",pos,"adjacent")}
+          ${field(k,i,3,"Landmark",land,"Landmark")}
+        </div></details>`;}).join("");
   };
   const frame=(k,label)=>`<div style="margin:0 0 14px"><h3 style="margin:0 0 6px">${label}</h3><iframe id="qrpv-${k}" title="${label} preview" style="width:100%;height:560px;border:0;border-radius:8px;background:#1b3062"></iframe></div>`;
-  box.innerHTML=frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
-    `<p class="pn">Fill in anything missing. A blank position prints "adjacent"; type "-" for no position word. The PDFs update as you type.</p>`+
+  box.innerHTML=`<style>.qrblk{border:1px solid #d9e0ea;border-radius:12px;background:#fff;margin:0 0 8px}.qrblk[open]{box-shadow:0 6px 18px -12px rgba(0,33,105,.4)}.qrblk summary{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;list-style:none}.qrblk summary::-webkit-details-marker{display:none}.qrpg{font-size:.72rem;font-weight:600;background:#eef2f8;border:1px solid #d9e0ea;border-radius:999px;padding:2px 9px;white-space:nowrap}.qrtn{display:flex;flex-direction:column;min-width:0}.qrtn b{font-size:.92rem}.qrtn small{color:#5b6880;font-size:.78rem}.qrbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 14px}.qrf{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:#5b6880}.qrf:first-child{grid-column:1/-1}.qrin{font:inherit;font-size:.9rem;color:#0f1b33;padding:6px 9px;border:1px solid #c9d0dc;border-radius:8px;width:100%;box-sizing:border-box}</style>`+
+    frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
+    `<p class="pn">Each stop is one page. Open a page to change its QR link, stop name or position. A blank position prints "adjacent"; type "-" for no position word. The PDFs update as you type.</p>`+
     `<div id="qrWarn"></div>`+
-    `<h3 style="margin:18px 0 6px">Signs (Boards)</h3>`+table("signs")+
-    `<h3 style="margin:18px 0 6px">Vinyls</h3>`+table("vinyls");
+    `<h3 style="margin:18px 0 8px">Signs (${qrData.rows.signs.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length} pages)</h3>`+blocks("signs")+
+    `<h3 style="margin:18px 0 8px">Vinyls (${qrData.rows.vinyls.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length} pages)</h3>`+blocks("vinyls");
   qrPreviews();
 }
 function qrWire(){
@@ -3761,7 +3771,8 @@ function qrWire(){
   let tmr=null;
   $("sheets").addEventListener("input",e=>{
     const t=e.target; if(!t.classList||!t.classList.contains("qrin")||!qrData)return;
-    qrData.rows[t.dataset.k][+t.dataset.r][+t.dataset.c]=t.value;
+    if(t.dataset.c==="url"){qrData.urls[t.dataset.k][+t.dataset.r]=t.value}
+    else qrData.rows[t.dataset.k][+t.dataset.r][+t.dataset.c]=t.value;
     clearTimeout(tmr); tmr=setTimeout(qrPreviews,350);
   });
   f.addEventListener("change",async()=>{
@@ -3775,7 +3786,7 @@ function qrWire(){
       if(!bn&&!vn)throw new Error("nosheet");
       const rowsOf=n=>n?XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:""}):[];
       if(qrData&&qrData.preview)Object.values(qrData.preview).forEach(u=>URL.revokeObjectURL(u));
-      qrData={base:file.name.replace(/\.[^.]+$/,""),rows:{signs:rowsOf(bn),vinyls:rowsOf(vn)}};
+      qrData={base:file.name.replace(/\.[^.]+$/,""),rows:{signs:rowsOf(bn),vinyls:rowsOf(vn)},urls:{signs:{},vinyls:{}}};
       qrPaint();
       st.textContent=`Read ${qrData.signs.stops.length} boards and ${qrData.vinyls.stops.length} vinyls.`;
     }catch(e){
