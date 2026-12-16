@@ -786,6 +786,7 @@ We apologise for any inconvenience this may cause.</textarea>
         <div class="actions">
           <button type="button" class="primary" id="qrSigns" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Download signs (PDF)</button>
           <button type="button" class="btn2" id="qrVinyls" disabled>Download vinyls (PDF)</button>
+          <button type="button" class="btn2" id="qrReport" disabled>Download QR links report (PDF)</button>
           <div class="status" id="statusQr" role="status"></div>
         </div>
         <div id="qrBlocks"></div>
@@ -3664,10 +3665,10 @@ const QRB_TEXT={rx:384.63,maxW:205,base:[521,539.5,557],small:572.5};  // stop t
 const QRB_FONTNAME="Lexend";
 
 // one stop from one spreadsheet row. B town, C street, D landmark, E position; A is the NaPTAN code.
-// a blank position prints "adjacent" (as on most posters); "-" prints no position word.
+// a blank position prints nothing and is flagged on the page; "-" also prints no position word.
 function qrbPosWord(p){
   const s=String(p==null?"":p).trim();
-  if(!s)return {word:"adjacent",blank:true};
+  if(!s)return {word:"",blank:true};
   if(s==="-"||/^none$/i.test(s))return {word:"",blank:false};
   return {word:s,blank:false};
 }
@@ -3680,13 +3681,14 @@ function qrbStops(rows,urls){
     if(!town){warn.push(`Row ${i+2} (${naptan}): no town, left out`);return}
     const pos=qrbPosWord(r[4]);
     const line2=[street,pos.word].filter(Boolean).join(" ");
-    if(pos.blank)warn.push(`${town}, ${street||"(no street)"}: position blank, printed as "adjacent"`);
-    stops.push({naptan,url:(urls&&urls[i+1])||QRB_URL+naptan,town,line2,line3:landmark});
+    if(pos.blank)warn.push(`${town}, ${street||"(no street)"}: position blank, left blank on the PDF`);
+    stops.push({naptan,url:(urls&&urls[i+1])||"",town,line2,line3:landmark});
   });
   return {stops,warn};
 }
 // the QR as dark modules on the poster's white panel
 function qrbDrawQr(doc,text){
+  if(!text){const {x,y,s}=QRB_QR; doc.setFillColor(255,255,255); doc.rect(x,y,s,s,"F"); return}
   const q=qrcode(0,"M"); q.addData(text); q.make();
   const n=q.getModuleCount(), {x,y,s}=QRB_QR, m=QRB_QR_MOD/n, quiet=(s-QRB_QR_MOD)/2;   // the poster's fit: code 201.25pt square, about one module of white round it
   doc.setFillColor(255,255,255); doc.rect(x,y,s,s,"F");
@@ -3724,6 +3726,7 @@ function qrStops(){
   qrData.vinyls=qrbStops(qrData.rows.vinyls,qrData.urls.vinyls);
   $("qrSigns").disabled=!qrData.signs.stops.length;
   $("qrVinyls").disabled=!qrData.vinyls.stops.length;
+  $("qrReport").disabled=!qrData;
 }
 function qrPreviews(){
   if(!qrData)return;
@@ -3739,7 +3742,7 @@ function qrPreviews(){
 }
 function qrSubHtml(street,pos,land){
   const p=String(pos||"").trim();
-  const word=(p==="-"||p.toLowerCase()==="none")?"":(p?esc(p):'<span class="qrauto">adjacent</span>');
+  const word=(p==="-"||p.toLowerCase()==="none")?"":(p?esc(p):'<span class="qrauto">position blank</span>');
   return [esc(street),word].filter(Boolean).join(" ")+(land?" · "+esc(land):"");
 }
 function qrRefreshStop(t){
@@ -3760,15 +3763,15 @@ function qrPaint(){
     if(!rows.length)return `<p class="pn">No ${k==="signs"?"Boards":"Vinyls"} sheet found.</p>`;
     return rows.map(([r,i],p)=>{
       const naptan=cellVal(r,0).replace(/\s+/g,""), town=cellVal(r,1), street=cellVal(r,2), land=cellVal(r,3), pos=cellVal(r,4);
-      const url=(qrData.urls[k]&&qrData.urls[k][i])||QRB_URL+naptan;
+      const url=(qrData.urls[k]&&qrData.urls[k][i])||"";
       const auto=!((qrData.urls[k]&&qrData.urls[k][i])||"").trim();
       const miss=!town.trim()||!street.trim();
       return `<details class="qrblk"${miss?" open":""}><summary><span class="qrpg">Page ${p+1}</span><span class="qrtn"><b>${esc(town||"(no town)")}</b><small class="qrsub">${qrSubHtml(street,pos,land)}</small></span></summary>
         <div class="qrbody">
-          <label class="qrf">QR link<input class="qrin${auto?" qrauto-in":""}" data-k="${k}" data-r="${i}" data-c="url" value="${esc(url)}"></label>
+          <label class="qrf">QR link<input class="qrin${auto?" qrauto-in":""}" data-k="${k}" data-r="${i}" data-c="url" value="${esc(url)}" placeholder="${esc(QRB_URL+naptan)}"></label>
           ${field(k,i,1,"Stop name (town)",town,"Town")}
           ${field(k,i,2,"Street",street,"Street")}
-          <label class="qrf">Position<input class="qrin" data-k="${k}" data-r="${i}" data-c="4" value="${esc(pos)}" placeholder="adjacent"><small class="qrauto qrhint"${pos.trim()?" hidden":""}>Blank, so “adjacent” is printed</small></label>
+          <label class="qrf">Position<input class="qrin" data-k="${k}" data-r="${i}" data-c="4" value="${esc(pos)}" placeholder="blank"><small class="qrauto qrhint"${pos.trim()?" hidden":""}>Blank, so nothing is printed on the PDF</small></label>
           ${field(k,i,3,"Landmark",land,"Landmark")}
         </div></details>`;}).join("");
   };
@@ -3777,11 +3780,10 @@ function qrPaint(){
   const nS=qrData.rows.signs.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
   const nV=qrData.rows.vinyls.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
   side.innerHTML=`<style>#qrBlocks{padding:4px 24px 22px}.qrsec{margin:0}.qrsec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;color:var(--fg);border-top:1px solid var(--line)}.qrsec>summary::-webkit-details-marker{display:none}.qrsec>summary b{font-size:.95rem;font-weight:600}.qrsec>summary small{color:var(--muted);font-size:.8rem}.qrsec>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}.qrsec[open]>summary::after{transform:rotate(-135deg)}.qrsec>.qrblk{margin:0 0 8px}.qrblk{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg)}.qrblk[open]{box-shadow:0 6px 18px -12px rgba(0,0,0,.5)}.qrblk summary{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;list-style:none}.qrblk summary::-webkit-details-marker{display:none}.qrpg{font-size:.72rem;font-weight:600;background:var(--field);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}.qrtn{display:flex;flex-direction:column;min-width:0}.qrtn b{font-size:.92rem;color:var(--fg)}.qrtn small{color:var(--muted);font-size:.78rem}.qrbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 14px}.qrf{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}.qrf:first-child{grid-column:1/-1}.qrauto{color:#e5484d;font-weight:600}.qrauto-in{color:#e5484d !important;font-weight:600}.qrrev{border:1px solid #e5484d;border-radius:12px;padding:12px 14px;margin:0 0 14px;background:rgba(229,72,77,.08);color:var(--fg);font-size:.85rem}.qrrev ul{margin:4px 0 8px;padding-left:18px}.qrrev li{color:#e5484d;margin:2px 0}.qrrevh{margin:8px 0 0;font-weight:600;color:var(--fg)}.qrrev:empty{display:none}.qrhint{font-size:.74rem}.qrin{font:inherit;font-size:.9rem;background:var(--field);color:var(--fg);padding:6px 9px;border:1px solid var(--line);border-radius:8px;width:100%;box-sizing:border-box}</style>`+
-    `<div id="qrReview" class="qrrev"></div>`+
     `<details class="qrsec"><summary><b>Signs</b><small>${nS} pages</small></summary>${blocks("signs")}</details>`+
     `<details class="qrsec"><summary><b>Vinyls</b><small>${nV} pages</small></summary>${blocks("vinyls")}</details>`;
-  box.innerHTML=frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
-    `<p class="pn">Each stop is one page; open a stop under the form to change its QR link, stop name or position. A blank position prints "adjacent"; type "-" for no position word. The PDFs update as you type.</p>`+
+  box.innerHTML=`<div id="qrReview" class="qrrev"></div>`+frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
+    `<p class="pn">Each stop is one page; open a stop under the form to change its QR link, stop name or position. A blank position prints nothing; type "-" for no position word. The PDFs update as you type.</p>`+
     `<div id="qrWarn"></div>`;
   qrPreviews();
   qrReview();
@@ -3795,14 +3797,47 @@ function qrReview(){
       const naptan=String(r[0]==null?"":r[0]).replace(/\s+/g,""); if(!naptan)return;
       p++;
       const town=String(r[1]==null?"":r[1]).trim(), pos=String(r[4]==null?"":r[4]).trim();
-      if(town&&!pos)lines.push(`Page ${p}, ${town}: position blank, "adjacent" added`);
+      if(town&&!pos)lines.push(`Page ${p}, ${town}: position blank, left blank on the PDF`);
       if(!((qrData.urls[k]&&qrData.urls[k][i])||"").trim())noLink.push(p);
     });
-    if(noLink.length)lines.unshift(`QR link built from the NaPTAN code on ${noLink.length===p?"every page":"pages "+noLink.join(", ")}`);
+    if(noLink.length)lines.unshift(`QR link blank on ${noLink.length===p?"every page":"pages "+noLink.join(", ")}`);
     return lines.length?`<p class="qrrevh">${label}</p><ul>${lines.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
   };
   const html=sec("signs","Signs")+sec("vinyls","Vinyls");
   box.innerHTML=html?`<b>Added automatically, please review</b>`+html:`<b>Nothing added automatically</b>`;
+}
+function qrReportPdf(){
+  const rows=[];
+  ["signs","vinyls"].forEach(k=>{
+    let p=0;
+    qrData.rows[k].forEach((r,i)=>{
+      if(i===0)return;
+      const naptan=String(r[0]==null?"":r[0]).replace(/\s+/g,""); if(!naptan)return;
+      p++;
+      const link=((qrData.urls[k]&&qrData.urls[k][i])||"").trim();
+      if(!link)rows.push({sheet:k==="signs"?"Signs":"Vinyls",page:p,naptan,town:String(r[1]==null?"":r[1]).trim(),street:String(r[2]==null?"":r[2]).trim(),land:String(r[3]==null?"":r[3]).trim()});
+    });
+  });
+  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+  const W=210, M=14, cols=[{h:"Sheet",w:18},{h:"Page",w:12},{h:"NaPTAN",w:26},{h:"Stop name",w:40},{h:"Street",w:42},{h:"Landmark",w:0}];
+  cols[5].w=W-2*M-cols.slice(0,5).reduce((a,c)=>a+c.w,0);
+  let y=M;
+  doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.setTextColor(20,35,70); doc.text("QR links needed",M,y); y+=7;
+  doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(90,100,120);
+  const intro=rows.length?`${rows.length} QR link${rows.length===1?"":"s"} still to add. Each stop's QR code is blank on the PDF until its link is typed in the Document Builder. The NaPTAN code is shown so the link can be found.`:"Every stop has a QR link. Nothing is needed.";
+  doc.text(doc.splitTextToSize(intro,W-2*M),M,y); y+=12;
+  const fit=(t,w)=>{t=String(t); while(t.length&&doc.getTextWidth(t)>w-2)t=t.slice(0,-1); return t};
+  const header=()=>{doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(20,35,70); doc.setFillColor(234,239,246); doc.rect(M,y-4.5,W-2*M,7,"F"); let x=M; cols.forEach(c=>{doc.text(c.h,x+1,y); x+=c.w}); y+=6; doc.setFont("helvetica","normal"); doc.setTextColor(30,30,30)};
+  header();
+  rows.forEach(r=>{
+    if(y>282){doc.addPage(); y=M+4; header()}
+    const vals=[r.sheet,String(r.page),r.naptan,r.town,r.street,r.land]; let x=M;
+    cols.forEach((c,j)=>{doc.text(fit(vals[j],c.w),x+1,y); x+=c.w});
+    doc.setDrawColor(220,226,235); doc.line(M,y+1.8,W-M,y+1.8);
+    y+=6.5;
+  });
+  doc.setProperties({title:"QR links needed",author:"TMS Templates"});
+  return doc.output("blob");
 }
 function qrWire(){
   const f=$("qrFile"), st=$("statusQr");
@@ -3841,6 +3876,10 @@ function qrWire(){
     const blob=qrbBuild(d.stops,QRB_NORFOLK_BG,{addFonts}).output("blob");
     await offer(blob,`QR boards - Norfolk - ${label} - ${qrSafe(qrData.base)}.pdf`,st,btn);
   };
+  $("qrReport").addEventListener("click",async ev=>{
+    if(!qrData)return; st.className="status"; st.textContent="Making the report…";
+    await offer(qrReportPdf(),`QR boards - Norfolk - QR links needed - ${qrSafe(qrData.base)}.pdf`,st,ev.currentTarget);
+  });
   $("qrSigns").addEventListener("click",make("signs","Signs"));
   $("qrVinyls").addEventListener("click",make("vinyls","Vinyls"));
 }
