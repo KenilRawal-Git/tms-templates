@@ -786,7 +786,7 @@ We apologise for any inconvenience this may cause.</textarea>
         <div class="actions">
           <button type="button" class="primary" id="qrSigns" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Download signs (PDF)</button>
           <button type="button" class="btn2" id="qrVinyls" disabled>Download vinyls (PDF)</button>
-          <button type="button" class="btn2" id="qrReport" disabled>Download QR links report (PDF)</button>
+          <button type="button" class="btn2" id="qrReport" disabled>Download QR links (Excel)</button>
           <div class="status" id="statusQr" role="status"></div>
         </div>
         <div id="qrBlocks"></div>
@@ -3806,38 +3806,68 @@ function qrReview(){
   const html=sec("signs","Signs")+sec("vinyls","Vinyls");
   box.innerHTML=html?`<b>Added automatically, please review</b>`+html:`<b>Nothing added automatically</b>`;
 }
-function qrReportPdf(){
-  const rows=[];
+function qrXlsx(sheets){
+  const enc={encode:t=>new Uint8Array(unescape(encodeURIComponent(t)).split("").map(c=>c.charCodeAt(0)))};
+  const xe=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const col=n=>{let s="";n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+  const sheetXml=sh=>{
+    const maxC=Math.max(1,...sh.rows.map(r=>r.length));
+    let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>';
+    if(sh.widths.length)x+='<cols>'+sh.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")+'</cols>';
+    x+='<sheetData>';
+    sh.rows.forEach((r,ri)=>{
+      let cells="";
+      for(let c=0;c<maxC;c++){
+        const v=r[c], hl=sh.hi.has(ri+","+c), ref=col(c)+(ri+1);
+        if(v==null||v===""){ if(hl)cells+=`<c r="${ref}" s="1"/>`; continue }
+        cells+=`<c r="${ref}" t="inlineStr"${hl?' s="1"':''}><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+      }
+      x+=`<row r="${ri+1}">${cells}</row>`;
+    });
+    return x+'</sheetData></worksheet>';
+  };
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const wb=H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((s,i)=>`<sheet name="${xe(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")+'</sheets></workbook>';
+  const rels=H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")+`<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const styles=H+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC0C0"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const ct=H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")+'</Types>';
+  const root=H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const files=[["[Content_Types].xml",ct],["_rels/.rels",root],["xl/workbook.xml",wb],["xl/_rels/workbook.xml.rels",rels],["xl/styles.xml",styles]].concat(sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(s)]));
+  const crcT=new Uint32Array(256); for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;crcT[n]=c>>>0}
+  const crc=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+  const u16=v=>[v&255,(v>>>8)&255], u32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  const parts=[],central=[]; let offset=0;
+  files.forEach(([name,text])=>{
+    const nb=enc.encode(name), db=enc.encode(text), c=crc(db);
+    const local=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(db.length),...u32(db.length),...u16(nb.length),...u16(0)]);
+    parts.push(local,nb,db);
+    central.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(db.length),...u32(db.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset)]),nb);
+    offset+=local.length+nb.length+db.length;
+  });
+  const cdSize=central.reduce((a,b)=>a+b.length,0);
+  const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cdSize),...u32(offset),...u16(0)]);
+  return new Blob([...parts,...central,end],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+function qrReportXlsx(){
+  const sheets=[];
   ["signs","vinyls"].forEach(k=>{
-    let p=0;
-    qrData.rows[k].forEach((r,i)=>{
+    const src=qrData.rows[k]; if(!src||!src.length)return;
+    const rows=src.map(r=>Array.from(r));
+    let last=0; rows.forEach(r=>r.forEach((v,c)=>{if(v!=null&&String(v).trim()!=="")last=Math.max(last,c)}));
+    const qc=last+1, hi=new Set();
+    rows[0][qc]="QR link";
+    rows.forEach((r,i)=>{
       if(i===0)return;
       const naptan=String(r[0]==null?"":r[0]).replace(/\s+/g,""); if(!naptan)return;
-      p++;
       const link=((qrData.urls[k]&&qrData.urls[k][i])||"").trim();
-      if(!link)rows.push({sheet:k==="signs"?"Signs":"Vinyls",page:p,naptan,town:String(r[1]==null?"":r[1]).trim(),street:String(r[2]==null?"":r[2]).trim(),land:String(r[3]==null?"":r[3]).trim()});
+      r[qc]=link; if(!link)hi.add(i+","+qc);
     });
+    const ncol=Math.max(...rows.map(r=>r.length));
+    const widths=[];
+    for(let c=0;c<ncol;c++){let w=8;rows.forEach(r=>{if(r[c]!=null)w=Math.max(w,String(r[c]).length+2)});widths.push(Math.min(w,50))}
+    sheets.push({name:(qrData.names&&qrData.names[k])||(k==="signs"?"Boards":"Vinyls"),rows,widths,hi});
   });
-  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
-  const W=210, M=14, cols=[{h:"Sheet",w:18},{h:"Page",w:12},{h:"NaPTAN",w:26},{h:"Stop name",w:40},{h:"Street",w:42},{h:"Landmark",w:0}];
-  cols[5].w=W-2*M-cols.slice(0,5).reduce((a,c)=>a+c.w,0);
-  let y=M;
-  doc.setFont("helvetica","bold"); doc.setFontSize(15); doc.setTextColor(20,35,70); doc.text("QR links needed",M,y); y+=7;
-  doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(90,100,120);
-  const intro=rows.length?`${rows.length} QR link${rows.length===1?"":"s"} still to add. Each stop's QR code is blank on the PDF until its link is typed in the Document Builder. The NaPTAN code is shown so the link can be found.`:"Every stop has a QR link. Nothing is needed.";
-  doc.text(doc.splitTextToSize(intro,W-2*M),M,y); y+=12;
-  const fit=(t,w)=>{t=String(t); while(t.length&&doc.getTextWidth(t)>w-2)t=t.slice(0,-1); return t};
-  const header=()=>{doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(20,35,70); doc.setFillColor(234,239,246); doc.rect(M,y-4.5,W-2*M,7,"F"); let x=M; cols.forEach(c=>{doc.text(c.h,x+1,y); x+=c.w}); y+=6; doc.setFont("helvetica","normal"); doc.setTextColor(30,30,30)};
-  header();
-  rows.forEach(r=>{
-    if(y>282){doc.addPage(); y=M+4; header()}
-    const vals=[r.sheet,String(r.page),r.naptan,r.town,r.street,r.land]; let x=M;
-    cols.forEach((c,j)=>{doc.text(fit(vals[j],c.w),x+1,y); x+=c.w});
-    doc.setDrawColor(220,226,235); doc.line(M,y+1.8,W-M,y+1.8);
-    y+=6.5;
-  });
-  doc.setProperties({title:"QR links needed",author:"TMS Templates"});
-  return doc.output("blob");
+  return qrXlsx(sheets);
 }
 function qrWire(){
   const f=$("qrFile"), st=$("statusQr");
@@ -3861,7 +3891,7 @@ function qrWire(){
       if(!bn&&!vn)throw new Error("nosheet");
       const rowsOf=n=>n?XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:""}):[];
       if(qrData&&qrData.preview)Object.values(qrData.preview).forEach(u=>URL.revokeObjectURL(u));
-      qrData={base:file.name.replace(/\.[^.]+$/,""),rows:{signs:rowsOf(bn),vinyls:rowsOf(vn)},urls:{signs:{},vinyls:{}}};
+      qrData={base:file.name.replace(/\.[^.]+$/,""),rows:{signs:rowsOf(bn),vinyls:rowsOf(vn)},urls:{signs:{},vinyls:{}},names:{signs:bn||"Boards",vinyls:vn||"Vinyls"}};
       qrPaint();
       st.textContent=`Read ${qrData.signs.stops.length} boards and ${qrData.vinyls.stops.length} vinyls.`;
     }catch(e){
@@ -3877,8 +3907,8 @@ function qrWire(){
     await offer(blob,`QR boards - Norfolk - ${label} - ${qrSafe(qrData.base)}.pdf`,st,btn);
   };
   $("qrReport").addEventListener("click",async ev=>{
-    if(!qrData)return; st.className="status"; st.textContent="Making the report…";
-    await offer(qrReportPdf(),`QR boards - Norfolk - QR links needed - ${qrSafe(qrData.base)}.pdf`,st,ev.currentTarget);
+    if(!qrData)return; st.className="status"; st.textContent="Making the Excel file…";
+    await offer(qrReportXlsx(),`QR boards - Norfolk - QR links - ${qrSafe(qrData.base)}.xlsx`,st,ev.currentTarget);
   });
   $("qrSigns").addEventListener("click",make("signs","Signs"));
   $("qrVinyls").addEventListener("click",make("vinyls","Vinyls"));
