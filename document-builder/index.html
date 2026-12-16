@@ -3892,7 +3892,7 @@ function qrWire(){
         const out={}; if(!n)return out;
         const ws=wb.Sheets[n], rg=XLSX.utils.decode_range(ws["!ref"]);
         let qc=5; for(let c=rg.s.c;c<=rg.e.c;c++){const h=ws[XLSX.utils.encode_cell({r:rg.s.r,c})]; if(h&&/qr\s*code/i.test(String(h.v||""))){qc=c;break}}
-        for(let r=rg.s.r+1;r<=rg.e.r;r++){const cell=ws[XLSX.utils.encode_cell({r,c:qc})]; if(cell&&cell.l&&cell.l.Target)out[r-rg.s.r]=cell.l.Target.trim()}
+        for(let r=rg.s.r+1;r<=rg.e.r;r++){const cell=ws[XLSX.utils.encode_cell({r,c:qc})]; const tg=cell&&((cell.l&&cell.l.Target)||((/HYPERLINK\(\s*"([^"]+)"/i.exec(String(cell.f||""))||[])[1]));if(tg)out[r-rg.s.r]=String(tg).trim()}
         return out;
       };
       if(qrData&&qrData.preview)Object.values(qrData.preview).forEach(u=>URL.revokeObjectURL(u));
