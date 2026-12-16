@@ -3658,6 +3658,7 @@ const QRB_NORFOLK_BG="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAM
 const QRB_W=419.528, QRB_H=595.276;  // A5, as the posters are
 const QRB_URL="https://www.norfolkbus.info/ldb/stops/";
 const QRB_QR={x:103.86,y:58.77,s:213.96,quiet:10};   // the white QR panel on the poster
+const QRB_QR_MOD=201.25;   // the code's size on the poster, in pt
 const QRB_TEXT={rx:384.63,maxW:205,base:[521,539.5,557],small:572.5};  // stop text: right edge and baselines
 const QRB_FONTNAME="Lexend";
 
@@ -3686,7 +3687,7 @@ function qrbStops(rows){
 // the QR as dark modules on the poster's white panel
 function qrbDrawQr(doc,text){
   const q=qrcode(0,"M"); q.addData(text); q.make();
-  const n=q.getModuleCount(), {x,y,s}=QRB_QR, m=s/(n+8), quiet=4*m;   // a four-module quiet zone all round, as QR codes need
+  const n=q.getModuleCount(), {x,y,s}=QRB_QR, m=QRB_QR_MOD/n, quiet=(s-QRB_QR_MOD)/2;   // the poster's fit: code 201.25pt square, about one module of white round it
   doc.setFillColor(255,255,255); doc.rect(x,y,s,s,"F");
   doc.setFillColor(0,0,0);
   for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))doc.rect(x+quiet+c*m,y+quiet+r*m,m+0.04,m+0.04,"F");
