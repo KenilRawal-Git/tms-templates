@@ -3737,6 +3737,19 @@ function qrPreviews(){
   const w=qrData.signs.warn.concat(qrData.vinyls.warn);
   const wb=$("qrWarn"); if(wb)wb.innerHTML=w.length?`<ul class="qrwarn">${w.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
 }
+function qrSubHtml(street,pos,land){
+  const p=String(pos||"").trim();
+  const word=(p==="-"||p.toLowerCase()==="none")?"":(p?esc(p):'<span class="qrauto">adjacent</span>');
+  return [esc(street),word].filter(Boolean).join(" ")+(land?" · "+esc(land):"");
+}
+function qrRefreshStop(t){
+  const blk=t.closest(".qrblk"); if(!blk)return;
+  const r=qrData.rows[t.dataset.k][+t.dataset.r]; const v=c=>r[c]==null?"":String(r[c]);
+  blk.querySelector(".qrtn b").textContent=v(1).trim()||"(no town)";
+  blk.querySelector(".qrsub").innerHTML=qrSubHtml(v(2),v(4),v(3));
+  const h=blk.querySelector(".qrhint"); if(h)h.hidden=!!v(4).trim();
+  qrReview();
+}
 function qrPaint(){
   const box=$("sheets");
   if(!qrData){box.innerHTML='<p class="pn">Choose the spreadsheet. Its Boards sheet makes the signs and its Vinyls sheet makes the vinyls.</p>';$("qrBlocks").innerHTML="";return}
@@ -3748,13 +3761,14 @@ function qrPaint(){
     return rows.map(([r,i],p)=>{
       const naptan=cellVal(r,0).replace(/\s+/g,""), town=cellVal(r,1), street=cellVal(r,2), land=cellVal(r,3), pos=cellVal(r,4);
       const url=(qrData.urls[k]&&qrData.urls[k][i])||QRB_URL+naptan;
+      const auto=!((qrData.urls[k]&&qrData.urls[k][i])||"").trim();
       const miss=!town.trim()||!street.trim();
-      return `<details class="qrblk"${miss?" open":""}><summary><span class="qrpg">Page ${p+1}</span><span class="qrtn"><b>${esc(town||"(no town)")}</b><small>${esc([street,pos].filter(Boolean).join(" "))}${land?" · "+esc(land):""}</small></span></summary>
+      return `<details class="qrblk"${miss?" open":""}><summary><span class="qrpg">Page ${p+1}</span><span class="qrtn"><b>${esc(town||"(no town)")}</b><small class="qrsub">${qrSubHtml(street,pos,land)}</small></span></summary>
         <div class="qrbody">
-          <label class="qrf">QR link<input class="qrin" data-k="${k}" data-r="${i}" data-c="url" value="${esc(url)}"></label>
+          <label class="qrf">QR link<input class="qrin${auto?" qrauto-in":""}" data-k="${k}" data-r="${i}" data-c="url" value="${esc(url)}"></label>
           ${field(k,i,1,"Stop name (town)",town,"Town")}
           ${field(k,i,2,"Street",street,"Street")}
-          ${field(k,i,4,"Position",pos,"adjacent")}
+          <label class="qrf">Position<input class="qrin" data-k="${k}" data-r="${i}" data-c="4" value="${esc(pos)}" placeholder="adjacent"><small class="qrauto qrhint"${pos.trim()?" hidden":""}>Blank, so “adjacent” is printed</small></label>
           ${field(k,i,3,"Landmark",land,"Landmark")}
         </div></details>`;}).join("");
   };
@@ -3762,13 +3776,33 @@ function qrPaint(){
   const side=$("qrBlocks");
   const nS=qrData.rows.signs.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
   const nV=qrData.rows.vinyls.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
-  side.innerHTML=`<style>#qrBlocks{padding:4px 24px 22px}.qrsec{margin:0}.qrsec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;color:var(--fg);border-top:1px solid var(--line)}.qrsec>summary::-webkit-details-marker{display:none}.qrsec>summary b{font-size:.95rem;font-weight:600}.qrsec>summary small{color:var(--muted);font-size:.8rem}.qrsec>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}.qrsec[open]>summary::after{transform:rotate(-135deg)}.qrsec>.qrblk{margin:0 0 8px}.qrblk{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg)}.qrblk[open]{box-shadow:0 6px 18px -12px rgba(0,0,0,.5)}.qrblk summary{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;list-style:none}.qrblk summary::-webkit-details-marker{display:none}.qrpg{font-size:.72rem;font-weight:600;background:var(--field);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}.qrtn{display:flex;flex-direction:column;min-width:0}.qrtn b{font-size:.92rem;color:var(--fg)}.qrtn small{color:var(--muted);font-size:.78rem}.qrbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 14px}.qrf{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}.qrf:first-child{grid-column:1/-1}.qrin{font:inherit;font-size:.9rem;background:var(--field);color:var(--fg);padding:6px 9px;border:1px solid var(--line);border-radius:8px;width:100%;box-sizing:border-box}</style>`+
+  side.innerHTML=`<style>#qrBlocks{padding:4px 24px 22px}.qrsec{margin:0}.qrsec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;color:var(--fg);border-top:1px solid var(--line)}.qrsec>summary::-webkit-details-marker{display:none}.qrsec>summary b{font-size:.95rem;font-weight:600}.qrsec>summary small{color:var(--muted);font-size:.8rem}.qrsec>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}.qrsec[open]>summary::after{transform:rotate(-135deg)}.qrsec>.qrblk{margin:0 0 8px}.qrblk{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg)}.qrblk[open]{box-shadow:0 6px 18px -12px rgba(0,0,0,.5)}.qrblk summary{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;list-style:none}.qrblk summary::-webkit-details-marker{display:none}.qrpg{font-size:.72rem;font-weight:600;background:var(--field);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}.qrtn{display:flex;flex-direction:column;min-width:0}.qrtn b{font-size:.92rem;color:var(--fg)}.qrtn small{color:var(--muted);font-size:.78rem}.qrbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 14px}.qrf{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}.qrf:first-child{grid-column:1/-1}.qrauto{color:#e5484d;font-weight:600}.qrauto-in{color:#e5484d !important;font-weight:600}.qrrev{border:1px solid #e5484d;border-radius:12px;padding:12px 14px;margin:0 0 14px;background:rgba(229,72,77,.08);color:var(--fg);font-size:.85rem}.qrrev ul{margin:4px 0 8px;padding-left:18px}.qrrev li{color:#e5484d;margin:2px 0}.qrrevh{margin:8px 0 0;font-weight:600;color:var(--fg)}.qrrev:empty{display:none}.qrhint{font-size:.74rem}.qrin{font:inherit;font-size:.9rem;background:var(--field);color:var(--fg);padding:6px 9px;border:1px solid var(--line);border-radius:8px;width:100%;box-sizing:border-box}</style>`+
+    `<div id="qrReview" class="qrrev"></div>`+
     `<details class="qrsec"><summary><b>Signs</b><small>${nS} pages</small></summary>${blocks("signs")}</details>`+
     `<details class="qrsec"><summary><b>Vinyls</b><small>${nV} pages</small></summary>${blocks("vinyls")}</details>`;
   box.innerHTML=frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
     `<p class="pn">Each stop is one page; open a stop under the form to change its QR link, stop name or position. A blank position prints "adjacent"; type "-" for no position word. The PDFs update as you type.</p>`+
     `<div id="qrWarn"></div>`;
   qrPreviews();
+  qrReview();
+}
+function qrReview(){
+  const box=$("qrReview"); if(!box||!qrData)return;
+  const sec=(k,label)=>{
+    const lines=[], noLink=[]; let p=0;
+    qrData.rows[k].forEach((r,i)=>{
+      if(i===0)return;
+      const naptan=String(r[0]==null?"":r[0]).replace(/\s+/g,""); if(!naptan)return;
+      p++;
+      const town=String(r[1]==null?"":r[1]).trim(), pos=String(r[4]==null?"":r[4]).trim();
+      if(town&&!pos)lines.push(`Page ${p}, ${town}: position blank, "adjacent" added`);
+      if(!((qrData.urls[k]&&qrData.urls[k][i])||"").trim())noLink.push(p);
+    });
+    if(noLink.length)lines.unshift(`QR link built from the NaPTAN code on ${noLink.length===p?"every page":"pages "+noLink.join(", ")}`);
+    return lines.length?`<p class="qrrevh">${label}</p><ul>${lines.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:"";
+  };
+  const html=sec("signs","Signs")+sec("vinyls","Vinyls");
+  box.innerHTML=html?`<b>Added automatically, please review</b>`+html:`<b>Nothing added automatically</b>`;
 }
 function qrWire(){
   const f=$("qrFile"), st=$("statusQr");
@@ -3777,6 +3811,8 @@ function qrWire(){
     const t=e.target; if(!t.classList||!t.classList.contains("qrin")||!qrData)return;
     if(t.dataset.c==="url"){qrData.urls[t.dataset.k][+t.dataset.r]=t.value}
     else qrData.rows[t.dataset.k][+t.dataset.r][+t.dataset.c]=t.value;
+    if(t.dataset.c==="url"){t.classList.toggle("qrauto-in",!t.value.trim());qrReview()}
+    else qrRefreshStop(t);
     clearTimeout(tmr); tmr=setTimeout(qrPreviews,350);
   });
   f.addEventListener("change",async()=>{
