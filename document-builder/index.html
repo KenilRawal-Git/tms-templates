@@ -3774,14 +3774,15 @@ function qrPaint(){
           ${field(k,i,3,"Landmark",land,"Landmark")}
         </div></details>`;}).join("");
   };
-  const frame=(k,label)=>`<div style="margin:0 0 14px"><h3 style="margin:0 0 6px">${label}</h3><iframe id="qrpv-${k}" title="${label} preview" style="width:100%;height:560px;border:0;border-radius:8px;background:#1b3062"></iframe></div>`;
+  const frame=(k,label)=>`<div style="align-self:stretch;box-sizing:border-box;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)"><h3 style="margin:0 0 12px;font-size:.95rem;font-weight:600;color:var(--fg)">${label}</h3><iframe id="qrpv-${k}" title="${label} preview" style="display:block;width:100%;height:min(78vh,760px);min-height:560px;border:0;border-radius:10px;background:#1b3062"></iframe></div>`;
   const side=$("qrBlocks");
   const nS=qrData.rows.signs.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
   const nV=qrData.rows.vinyls.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
   side.innerHTML=`<style>#qrBlocks{padding:4px 24px 22px}.qrsec{margin:0}.qrsec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;color:var(--fg);border-top:1px solid var(--line)}.qrsec>summary::-webkit-details-marker{display:none}.qrsec>summary b{font-size:.95rem;font-weight:600}.qrsec>summary small{color:var(--muted);font-size:.8rem}.qrsec>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}.qrsec[open]>summary::after{transform:rotate(-135deg)}.qrsec>.qrblk{margin:0 0 8px}.qrblk{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg)}.qrblk[open]{box-shadow:0 6px 18px -12px rgba(0,0,0,.5)}.qrblk summary{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;list-style:none}.qrblk summary::-webkit-details-marker{display:none}.qrpg{font-size:.72rem;font-weight:600;background:var(--field);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}.qrtn{display:flex;flex-direction:column;min-width:0}.qrtn b{font-size:.92rem;color:var(--fg)}.qrtn small{color:var(--muted);font-size:.78rem}.qrbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 14px}.qrf{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}.qrf:first-child{grid-column:1/-1}.qrauto{color:#e5484d;font-weight:600}.qrauto-in{color:#e5484d !important;font-weight:600}.qrrev{border:1px solid #e5484d;border-radius:12px;padding:12px 14px;margin:0 0 14px;background:rgba(229,72,77,.08);color:var(--fg);font-size:.85rem}.qrrev ul{margin:4px 0 8px;padding-left:18px}.qrrev li{color:#e5484d;margin:2px 0}.qrrevh{margin:8px 0 0;font-weight:600;color:var(--fg)}.qrrev:empty{display:none}.qrhint{font-size:.74rem}.qrin{font:inherit;font-size:.9rem;background:var(--field);color:var(--fg);padding:6px 9px;border:1px solid var(--line);border-radius:8px;width:100%;box-sizing:border-box}</style>`+
     `<details class="qrsec"><summary><b>Signs</b><small>${nS} pages</small></summary>${blocks("signs")}</details>`+
     `<details class="qrsec"><summary><b>Vinyls</b><small>${nV} pages</small></summary>${blocks("vinyls")}</details>`;
-  box.innerHTML=`<div id="qrReview" class="qrrev"></div>`+frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
+  $("pages").textContent=`A5 · ${nS+nV} page${nS+nV===1?"":"s"}`;
+  box.innerHTML=`<div id="qrReview" class="qrrev" style="align-self:stretch"></div>`+frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
     `<p class="pn">Each stop is one page; open a stop under the form to change its QR link, stop name or position. A blank position prints nothing; type "-" for no position word. The PDFs update as you type.</p>`+
     `<div id="qrWarn"></div>`;
   qrPreviews();
@@ -3909,7 +3910,7 @@ function qrWire(){
     const btn=ev.currentTarget, d=qrData&&qrData[which]; if(!d||!d.stops.length)return;
     st.className="status"; st.textContent="Making the PDF…";
     const blob=qrbBuild(d.stops,QRB_NORFOLK_BG,{addFonts}).output("blob");
-    await offer(blob,`QR boards - Norfolk - ${label} - ${qrSafe(qrData.base)}.pdf`,st,btn);
+    await offer(blob,`${qrSafe(qrData.base)} - ${label}.pdf`,st,btn);
   };
   $("qrReport").addEventListener("click",async ev=>{
     if(!qrData)return; st.className="status"; st.textContent="Making the Excel file…";
