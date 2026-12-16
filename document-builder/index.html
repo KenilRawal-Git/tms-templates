@@ -788,6 +788,7 @@ We apologise for any inconvenience this may cause.</textarea>
           <button type="button" class="btn2" id="qrVinyls" disabled>Download vinyls (PDF)</button>
           <div class="status" id="statusQr" role="status"></div>
         </div>
+        <div id="qrBlocks"></div>
       </form>
       <!-- Bus poster form -->
       <form id="fBus" novalidate hidden>
@@ -3738,7 +3739,7 @@ function qrPreviews(){
 }
 function qrPaint(){
   const box=$("sheets");
-  if(!qrData){box.innerHTML='<p class="pn">Choose the spreadsheet. Its Boards sheet makes the signs and its Vinyls sheet makes the vinyls.</p>';return}
+  if(!qrData){box.innerHTML='<p class="pn">Choose the spreadsheet. Its Boards sheet makes the signs and its Vinyls sheet makes the vinyls.</p>';$("qrBlocks").innerHTML="";return}
   const cellVal=(r,c)=>r[c]==null?"":String(r[c]);
   const field=(k,i,c,label,val,ph)=>`<label class="qrf">${label}<input class="qrin" data-k="${k}" data-r="${i}" data-c="${c}" value="${esc(val)}" placeholder="${ph}"></label>`;
   const blocks=k=>{
@@ -3758,18 +3759,21 @@ function qrPaint(){
         </div></details>`;}).join("");
   };
   const frame=(k,label)=>`<div style="margin:0 0 14px"><h3 style="margin:0 0 6px">${label}</h3><iframe id="qrpv-${k}" title="${label} preview" style="width:100%;height:560px;border:0;border-radius:8px;background:#1b3062"></iframe></div>`;
-  box.innerHTML=`<style>.qrblk{border:1px solid #d9e0ea;border-radius:12px;background:#fff;margin:0 0 8px}.qrblk[open]{box-shadow:0 6px 18px -12px rgba(0,33,105,.4)}.qrblk summary{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;list-style:none}.qrblk summary::-webkit-details-marker{display:none}.qrpg{font-size:.72rem;font-weight:600;background:#eef2f8;border:1px solid #d9e0ea;border-radius:999px;padding:2px 9px;white-space:nowrap}.qrtn{display:flex;flex-direction:column;min-width:0}.qrtn b{font-size:.92rem}.qrtn small{color:#5b6880;font-size:.78rem}.qrbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 14px}.qrf{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:#5b6880}.qrf:first-child{grid-column:1/-1}.qrin{font:inherit;font-size:.9rem;color:#0f1b33;padding:6px 9px;border:1px solid #c9d0dc;border-radius:8px;width:100%;box-sizing:border-box}</style>`+
-    frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
-    `<p class="pn">Each stop is one page. Open a page to change its QR link, stop name or position. A blank position prints "adjacent"; type "-" for no position word. The PDFs update as you type.</p>`+
-    `<div id="qrWarn"></div>`+
-    `<h3 style="margin:18px 0 8px">Signs (${qrData.rows.signs.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length} pages)</h3>`+blocks("signs")+
-    `<h3 style="margin:18px 0 8px">Vinyls (${qrData.rows.vinyls.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length} pages)</h3>`+blocks("vinyls");
+  const side=$("qrBlocks");
+  const nS=qrData.rows.signs.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
+  const nV=qrData.rows.vinyls.slice(1).filter(r=>String(r[0]==null?"":r[0]).trim()).length;
+  side.innerHTML=`<style>#qrBlocks{padding:4px 24px 22px}.qrsec{margin:0}.qrsec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 0;cursor:pointer;color:var(--fg);border-top:1px solid var(--line)}.qrsec>summary::-webkit-details-marker{display:none}.qrsec>summary b{font-size:.95rem;font-weight:600}.qrsec>summary small{color:var(--muted);font-size:.8rem}.qrsec>summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}.qrsec[open]>summary::after{transform:rotate(-135deg)}.qrsec>.qrblk{margin:0 0 8px}.qrblk{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg)}.qrblk[open]{box-shadow:0 6px 18px -12px rgba(0,0,0,.5)}.qrblk summary{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;list-style:none}.qrblk summary::-webkit-details-marker{display:none}.qrpg{font-size:.72rem;font-weight:600;background:var(--field);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;white-space:nowrap}.qrtn{display:flex;flex-direction:column;min-width:0}.qrtn b{font-size:.92rem;color:var(--fg)}.qrtn small{color:var(--muted);font-size:.78rem}.qrbody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px 14px}.qrf{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted)}.qrf:first-child{grid-column:1/-1}.qrin{font:inherit;font-size:.9rem;background:var(--field);color:var(--fg);padding:6px 9px;border:1px solid var(--line);border-radius:8px;width:100%;box-sizing:border-box}</style>`+
+    `<details class="qrsec"><summary><b>Signs</b><small>${nS} pages</small></summary>${blocks("signs")}</details>`+
+    `<details class="qrsec"><summary><b>Vinyls</b><small>${nV} pages</small></summary>${blocks("vinyls")}</details>`;
+  box.innerHTML=frame("signs","Signs PDF")+frame("vinyls","Vinyls PDF")+
+    `<p class="pn">Each stop is one page; open a stop under the form to change its QR link, stop name or position. A blank position prints "adjacent"; type "-" for no position word. The PDFs update as you type.</p>`+
+    `<div id="qrWarn"></div>`;
   qrPreviews();
 }
 function qrWire(){
   const f=$("qrFile"), st=$("statusQr");
   let tmr=null;
-  $("sheets").addEventListener("input",e=>{
+  $("fQr").addEventListener("input",e=>{
     const t=e.target; if(!t.classList||!t.classList.contains("qrin")||!qrData)return;
     if(t.dataset.c==="url"){qrData.urls[t.dataset.k][+t.dataset.r]=t.value}
     else qrData.rows[t.dataset.k][+t.dataset.r][+t.dataset.c]=t.value;
