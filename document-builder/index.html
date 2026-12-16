@@ -3681,7 +3681,6 @@ function qrbStops(rows,urls){
     if(!town){warn.push(`Row ${i+2} (${naptan}): no town, left out`);return}
     const pos=qrbPosWord(r[4]);
     const line2=[street,pos.word].filter(Boolean).join(" ");
-    if(pos.blank)warn.push(`${town}, ${street||"(no street)"}: position blank, left blank on the PDF`);
     stops.push({naptan,url:(urls&&urls[i+1])||"",town,line2,line3:landmark});
   });
   return {stops,warn};
@@ -3742,7 +3741,7 @@ function qrPreviews(){
 }
 function qrSubHtml(street,pos,land){
   const p=String(pos||"").trim();
-  const word=(p==="-"||p.toLowerCase()==="none")?"":(p?esc(p):'<span class="qrauto">position blank</span>');
+  const word=(p==="-"||p.toLowerCase()==="none")?"":esc(p);
   return [esc(street),word].filter(Boolean).join(" ")+(land?" · "+esc(land):"");
 }
 function qrRefreshStop(t){
@@ -3771,7 +3770,7 @@ function qrPaint(){
           <label class="qrf">QR link<input class="qrin${auto?" qrauto-in":""}" data-k="${k}" data-r="${i}" data-c="url" value="${esc(url)}" placeholder="${esc(QRB_URL+naptan)}"></label>
           ${field(k,i,1,"Stop name (town)",town,"Town")}
           ${field(k,i,2,"Street",street,"Street")}
-          <label class="qrf">Position<input class="qrin" data-k="${k}" data-r="${i}" data-c="4" value="${esc(pos)}" placeholder="blank"><small class="qrauto qrhint"${pos.trim()?" hidden":""}>Blank, so nothing is printed on the PDF</small></label>
+          <label class="qrf">Position<input class="qrin" data-k="${k}" data-r="${i}" data-c="4" value="${esc(pos)}" placeholder="blank"></label>
           ${field(k,i,3,"Landmark",land,"Landmark")}
         </div></details>`;}).join("");
   };
@@ -3797,7 +3796,6 @@ function qrReview(){
       const naptan=String(r[0]==null?"":r[0]).replace(/\s+/g,""); if(!naptan)return;
       p++;
       const town=String(r[1]==null?"":r[1]).trim(), pos=String(r[4]==null?"":r[4]).trim();
-      if(town&&!pos)lines.push(`Page ${p}, ${town}: position blank, left blank on the PDF`);
       if(!((qrData.urls[k]&&qrData.urls[k][i])||"").trim())noLink.push(p);
     });
     if(noLink.length)lines.unshift(`QR link blank on ${noLink.length===p?"every page":"pages "+noLink.join(", ")}`);
@@ -3890,8 +3888,15 @@ function qrWire(){
       const bn=pick(/board|sign/i), vn=pick(/vinyl/i);
       if(!bn&&!vn)throw new Error("nosheet");
       const rowsOf=n=>n?XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:""}):[];
+      const linksOf=n=>{
+        const out={}; if(!n)return out;
+        const ws=wb.Sheets[n], rg=XLSX.utils.decode_range(ws["!ref"]);
+        let qc=5; for(let c=rg.s.c;c<=rg.e.c;c++){const h=ws[XLSX.utils.encode_cell({r:rg.s.r,c})]; if(h&&/qr\s*code/i.test(String(h.v||""))){qc=c;break}}
+        for(let r=rg.s.r+1;r<=rg.e.r;r++){const cell=ws[XLSX.utils.encode_cell({r,c:qc})]; if(cell&&cell.l&&cell.l.Target)out[r-rg.s.r]=cell.l.Target.trim()}
+        return out;
+      };
       if(qrData&&qrData.preview)Object.values(qrData.preview).forEach(u=>URL.revokeObjectURL(u));
-      qrData={base:file.name.replace(/\.[^.]+$/,""),rows:{signs:rowsOf(bn),vinyls:rowsOf(vn)},urls:{signs:{},vinyls:{}},names:{signs:bn||"Boards",vinyls:vn||"Vinyls"}};
+      qrData={base:file.name.replace(/\.[^.]+$/,""),rows:{signs:rowsOf(bn),vinyls:rowsOf(vn)},urls:{signs:linksOf(bn),vinyls:linksOf(vn)},names:{signs:bn||"Boards",vinyls:vn||"Vinyls"}};
       qrPaint();
       st.textContent=`Read ${qrData.signs.stops.length} boards and ${qrData.vinyls.stops.length} vinyls.`;
     }catch(e){
