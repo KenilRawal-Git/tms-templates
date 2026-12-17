@@ -4969,7 +4969,14 @@ function scRender(){
     const i=+el.dataset.i; swatchRow(el.querySelector(".sccol"),r.color||mapColour(r.id,i),c=>{r.color=c; state.routeColors[r.id]=c; mapRenderRoutes(); render(); scRender()},"sc"+i);
     txtRow(el.querySelector("[data-scid]"),r.id,r.color||mapColour(r.id,i),()=>{render();scRender()});
     el.querySelector("[data-sckey]").addEventListener("input",ev=>{r.key=ev.target.value; render()});
-    el.querySelector("textarea").addEventListener("input",ev=>{r.towns=ev.target.value; el.querySelector(".scn").textContent=`${scLines(r).length} places`; scLater()});
+    el.querySelector("textarea").addEventListener("input",ev=>{
+      // a typed "(lat, lon)" moves into the stop's saved position and comes off the line, so the box shows just the stop
+      const raw=ev.target.value; r.fixed=r.fixed||{}; let changed=false;
+      const cleaned=raw.split(/\n/).map(l=>{const m=/\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)\s*$/.exec(l.trim()); if(!m)return l;
+        const a=+m[1], b=+m[2], big=Math.abs(a)>=Math.abs(b), plain=l.trim().slice(0,m.index).trim();
+        r.fixed[plain]={lat:big?a:b, lon:big?b:a}; changed=true; return plain}).join("\n");
+      if(changed){const pos=ev.target.selectionStart; ev.target.value=cleaned; ev.target.setSelectionRange(Math.min(pos,cleaned.length),Math.min(pos,cleaned.length))}
+      r.towns=ev.target.value; el.querySelector(".scn").textContent=`${scLines(r).length} places`; scLater()});
     const d=el.querySelector("[data-del]"); if(d)d.addEventListener("click",()=>{S.routes.splice(+el.dataset.i,1); scRender(); scLater()})});
 }
 let scT=0; const scLater=()=>{clearTimeout(scT); scT=setTimeout(scBuild,1200)};
