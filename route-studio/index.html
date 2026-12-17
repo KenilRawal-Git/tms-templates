@@ -845,6 +845,10 @@ span.gbt{cursor:default}
           <input type="range" id="mapText" min="60" max="150" step="5" value="100" aria-label="Text size on the map"></div>
         <div class="field">Enlarged areas size <span class="opt" id="mapInsetV">100%</span>
           <input type="range" id="mapInset" min="60" max="150" step="5" value="100" aria-label="Size of the enlarged areas"></div>
+        <div class="field">Stretch across <span class="opt" id="mapStretchXV">100%</span>
+          <input type="range" id="mapStretchX" min="50" max="300" step="5" value="100" aria-label="Stretch the map across"></div>
+        <div class="field">Stretch up and down <span class="opt" id="mapStretchYV">100%</span>
+          <input type="range" id="mapStretchY" min="50" max="300" step="5" value="100" aria-label="Stretch the map up and down"></div>
         <div class="field">Journeys on the map
           <div class="row"><label>Days <select id="mapDays"><option value="mf">Monday to Friday</option><option value="sa">Saturday</option><option value="su">Sunday</option><option value="sch">Schooldays</option><option value="all">All days</option></select></label>
             <label>Direction <select id="mapDir"><option value="in">Inbound</option><option value="out">Outbound</option><option value="both">Both directions</option></select></label></div>
@@ -3237,7 +3241,8 @@ function mapLayout(cfg){
   let lo0=Infinity,lo1=-Infinity,la0=Infinity,la1=-Infinity; all.forEach(([x,y])=>{if(x<lo0)lo0=x;if(x>lo1)lo1=x;if(y<la0)la0=y;if(y>la1)la1=y});
   if(INS)[lo0,lo1,la0,la1]=INS.bbox;   // an enlargement: fit just its area
   const k=Math.cos((la0+la1)/2*Math.PI/180);
-  const spanX=Math.max((lo1-lo0)*k,0.004), spanY=Math.max(la1-la0,0.004);
+  const SXs=Math.min(3,Math.max(0.5,+cfg.stretchX||1)), SYs=Math.min(3,Math.max(0.5,+cfg.stretchY||1));   // the stretch sliders: spread the map across or up and down (schematic, not to scale)
+  const spanX=Math.max((lo1-lo0)*k,0.004)*SXs, spanY=Math.max(la1-la0,0.004)*SYs;
   /* page: portrait or landscape A4. Auto picks landscape for routes wider than tall, and for small routes (under about 6 km across) */
   const small=Math.max(spanX,spanY)*111<6;
   const land=cfg.orient==="landscape"||(cfg.orient!=="portrait"&&(spanX>spanY*1.1||small));
@@ -3252,7 +3257,7 @@ function mapLayout(cfg){
   const MG=cfg.margin==null?1:cfg.margin;   // the "space around the route" slider
   if(!INS&&zoom===1){const t=mk(Math.max(56,H*0.09)*MG,Math.max(48,H*0.08)*MG,Math.max(90,W*0.16)*MG), bwK=(keyH?KEYW:0)+(keyH&&noteH?10:0)+(noteH?NOTEW:0), bhK=Math.max(keyH,noteH);
     if(!bwK||!bhK)LAY=t;
-    else{const mx=(lo0+lo1)/2, my=(la0+la1)/2, pts=all.map(([x,y])=>[(MX0+MX1)/2+(x-mx)*k*t.fit, MY0+t.pt+(MY1-MY0-t.pt-t.pb)/2-(y-my)*t.fit]);
+    else{const mx=(lo0+lo1)/2, my=(la0+la1)/2, pts=all.map(([x,y])=>[(MX0+MX1)/2+(x-mx)*k*t.fit*SXs, MY0+t.pt+(MY1-MY0-t.pt-t.pb)/2-(y-my)*t.fit*SYs]);
       const free=([,x,y])=>!pts.some(([px,py])=>px>x-24&&px<x+bwK+24&&py>y-24&&py<y+bhK+24);
       const c=[["b",16,H-16-bhK],["b",W-16-bwK,H-16-bhK],["t",16,MY0+16],["t",W-16-bwK,MY0+16]].find(free);
       if(c){LAY=t;keyAt=c}
@@ -3264,7 +3269,7 @@ function mapLayout(cfg){
     if(fp.length){cx=fp.reduce((a,s)=>a+s.lon,0)/fp.length; cy=fp.reduce((a,s)=>a+s.lat,0)/fp.length}}
   const SHX=INS?0:(cfg.shiftX||0)/100*(MX1-MX0)*0.15;   // the "move the route" slider
   const OX=(MX0+MX1)/2+(zoom>1||INS?0:10)+SHX, OY=MY0+PTOP+(MY1-MY0-PTOP-PBOT)/2;
-  const P=(lon,lat)=>[OX+(lon-cx)*k*scale, OY-(lat-cy)*scale];
+  const P=(lon,lat)=>[OX+(lon-cx)*k*scale*SXs, OY-(lat-cy)*scale*SYs];
   const extent={w:cx-(OX-MX0)/(k*scale), e:cx+(MX1-OX)/(k*scale), n:cy+(OY-MY0)/scale, s:cy-(MY1-OY)/scale};
   const proj=(g,tol=0.5)=>{const out=[];for(const [lo,la] of g){const [x,y]=P(lo,la);const l=out[out.length-1];if(!l||Math.abs(x-l[0])+Math.abs(y-l[1])>tol)out.push([x,y])}
     const e=P(...g[g.length-1]),l=out[out.length-1]; if(l[0]!==e[0]||l[1]!==e[1])out.push(e); return out};
@@ -3754,7 +3759,7 @@ function mapLayout(cfg){
   { const vt=String(cfg.validText||"").trim(); if(vt||cfg.valid)T(vt||`Valid from ${longDate(cfg.valid)}`,W-22.68,58.28,9,"light","#FFFFFF","right") }   // the date, or any text of your own
   if(cfg.credits!==false)T("© OpenStreetMap contributors. Stop data: NaPTAN (DfT), Open Government Licence.",W-5,H-5,4.8,"light",C.credit,"right");
   ops.keyAuto=keyAuto;
-  return {ops,warn,extent,coverage,W,H,toLL:(x,y)=>[cx+(x-OX)/(k*scale),cy-(y-OY)/scale],toPage:P};
+  return {ops,warn,extent,coverage,W,H,toLL:(x,y)=>[cx+(x-OX)/(k*scale*SXs),cy-(y-OY)/(scale*SYs)],toPage:P};
 }
 /* a copy of a map drawing op moved by (dx, dy): used to place an enlargement inside the main map */
 function mapShiftOp(o,dx,dy){o={...o};
@@ -3992,6 +3997,9 @@ function mapTextUi(){const v=mapState.textPct||100; $("mapText").value=v; $("map
 $("mapText").addEventListener("input",()=>{mapState.textPct=+$("mapText").value; mapTextUi(); render()});
 function mapInsetUi(){const v=mapState.insetPct||100; $("mapInset").value=v; $("mapInsetV").textContent=v+"%"}
 $("mapInset").addEventListener("input",()=>{mapState.insetPct=+$("mapInset").value; mapInsetUi(); render()});
+function stretchUi(){for(const a of ["X","Y"]){const v=Math.round((mapState["stretch"+a]||1)*100); $("mapStretch"+a).value=v; $("mapStretch"+a+"V").textContent=v+"%"}}
+$("mapStretchX").addEventListener("input",()=>{mapState.stretchX=$("mapStretchX").value/100; stretchUi(); render()});
+$("mapStretchY").addEventListener("input",()=>{mapState.stretchY=$("mapStretchY").value/100; stretchUi(); render()});
 async function mapAutoData(){
   const ext=mapStopsExtent(); if(!ext)return;
   if(await mapCellData(ext))return;   // 0.25° squares: pre-built for the operator's areas, downloaded live anywhere else (website)
@@ -4578,7 +4586,7 @@ function mapRenderData(){
 function mapEnsure(){
   if(!mapState.builtin){try{const d=mapDecode(JSON.parse(document.getElementById("mapBuiltin").textContent));mapState.builtin={data:d,graph:mapGraph(d)}}catch(e){mapState.builtin=null}}
   $("mapValid").value=state.valid||"";
-  mapPageUi(); mapMarginUi(); mapShiftUi(); mapTextUi(); mapInsetUi();
+  mapPageUi(); mapMarginUi(); mapShiftUi(); mapTextUi(); mapInsetUi(); stretchUi();
   if(mapFromTT())mapSyncFromTT();
   else if(!mapState.routes.length||(state.mode==="map"&&mapState.source==="Stops from your timetable"))mapLoadExample();
   mapRenderStops(); mapRenderRoutes(); mapRenderData();
@@ -6752,9 +6760,9 @@ function ttRestore(snap,quiet){
   syncKey();
   if(!quiet){renderSectionsUI();renderRouteUI();renderKeyUI();render()}
 }
-function mapSnapW(){return {notes:mapState.notes,showKey:mapState.showKey,orient:mapState.orient,pageMM:mapPageMM(),margin:mapState.margin==null?1:mapState.margin,shiftX:mapState.shiftX||0,textPct:mapState.textPct||100,insetPct:mapState.insetPct||100,repeatTown:!!mapState.repeatTown,days:mapState.days||"mf",dir:mapState.dir||"in",insets:mapState.insets!==false,style:mapState.style||"auto",bandGap:!!mapState.bandGap,credits:mapState.credits!==false,headMode:mapState.headMode||"routes",headText:mapState.headText||"",keyScale:mapState.keyScale||1,validText:mapState.validText||"",fade:mapState.fade!==false}}
+function mapSnapW(){return {notes:mapState.notes,showKey:mapState.showKey,orient:mapState.orient,pageMM:mapPageMM(),margin:mapState.margin==null?1:mapState.margin,stretchX:mapState.stretchX||1,stretchY:mapState.stretchY||1,shiftX:mapState.shiftX||0,textPct:mapState.textPct||100,insetPct:mapState.insetPct||100,repeatTown:!!mapState.repeatTown,days:mapState.days||"mf",dir:mapState.dir||"in",insets:mapState.insets!==false,style:mapState.style||"auto",bandGap:!!mapState.bandGap,credits:mapState.credits!==false,headMode:mapState.headMode||"routes",headText:mapState.headText||"",keyScale:mapState.keyScale||1,validText:mapState.validText||"",fade:mapState.fade!==false}}
 function mapRestoreW(m){m=m||{notes:"",showKey:true,orient:"auto"};
-  mapState.notes=m.notes; mapState.showKey=m.showKey; mapState.orient=m.orient; mapState.pageMM=m.pageMM||null; mapPageUi(); mapState.margin=m.margin==null?1:m.margin; mapMarginUi(); mapState.shiftX=m.shiftX||0; mapShiftUi(); mapState.textPct=m.textPct||100; mapTextUi(); mapState.insetPct=m.insetPct||100; mapInsetUi();
+  mapState.notes=m.notes; mapState.showKey=m.showKey; mapState.orient=m.orient; mapState.pageMM=m.pageMM||null; mapPageUi(); mapState.margin=m.margin==null?1:m.margin; mapMarginUi(); mapState.stretchX=m.stretchX||1; mapState.stretchY=m.stretchY||1; stretchUi(); mapState.shiftX=m.shiftX||0; mapShiftUi(); mapState.textPct=m.textPct||100; mapTextUi(); mapState.insetPct=m.insetPct||100; mapInsetUi();
   mapState.repeatTown=!!m.repeatTown; $("mapRepeat").checked=mapState.repeatTown;
   mapState.days=m.days||"mf"; mapState.dir=m.dir||"in"; mapState.insets=m.insets!==false; $("mapDays").value=mapState.days; $("mapDir").value=mapState.dir; $("mapInsets").checked=mapState.insets; mapState.bandGap=!!m.bandGap; $("mapBand").value=m.bandGap?"1":"0"; mapState.credits=m.credits!==false; $("mapCredits").checked=mapState.credits; mapState.headMode=m.headMode||"routes"; mapState.headText=m.headText||""; mapHeadUi(); mapState.keyScale=m.keyScale||1; mapKeySizeUi(); mapState.validText=m.validText||""; $("mapValidText").value=mapState.validText; mapState.fade=m.fade!==false; $("mapFade").checked=mapState.fade; mapState.style=m.style||"auto"; $("mapStyle").value=mapState.style;
   $("mapNotes").value=m.notes; $("mapKey").checked=m.showKey; document.querySelectorAll("input[name=mapOrient]").forEach(r=>r.checked=r.value===m.orient);
