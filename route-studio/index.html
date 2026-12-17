@@ -5538,6 +5538,20 @@ function gCleanDir(d){return String(d||"").replace(/\s*\[[^\]]*\]\s*/g," ").repl
 function gDefaultDesc(e){const ds=e.sections.map(s=>gCleanDir(s.direction)).filter(Boolean); return ds.sort((a,b)=>b.split(">").length-a.split(">").length)[0]||""}
 function gCodes(secs){const out=[];secs.forEach(s=>s.cols.forEach(c=>{if(c.code)String(c.code).split(/[\s,/]+/).forEach(k=>{k=k.toUpperCase();if(k&&!out.includes(k))out.push(k)})}));return out}
 function gMeaning(c){return guideState.keyMeanings[c]??KNOWN[c]??""}
+function gRenameCode(old,nw){
+  nw=String(nw||"").trim().toUpperCase().replace(/\s+/g,"");
+  if(!nw||nw===old)return false;
+  const swap=t=>String(t).split(/([\s,/]+)/).map(p=>p.toUpperCase()===old?nw:p).join("");
+  guideState.entries.forEach(e=>(e.sections||[]).forEach(sec=>{
+    (sec.cols||[]).forEach(c=>{if(c.code)c.code=swap(c.code)});
+    (sec.times||[]).forEach(r=>r.forEach((v,j)=>{if(typeof v==="string"&&v.toUpperCase()===old)r[j]=nw}));
+  }));
+  const meaning=guideState.keyMeanings[old]??KNOWN[old];
+  if(meaning!=null)guideState.keyMeanings[nw]=meaning;
+  delete guideState.keyMeanings[old];
+  return true;
+}
+
 function gSecsFromList(list){
   return list.map(s=>{const sec=buildSection(s.name,s.rows), lab=dayLabels(s.name);
     sec.day=s.day!=null?s.day:expandDay(lab.day); sec.sub=s.sub!=null?s.sub:lab.sub; sec.direction=s.direction||guessDirection(sec);
@@ -6143,7 +6157,7 @@ function gEditorHtml(b){
     <label>Contents description <textarea class="short" rows="2" data-k="desc" placeholder="${esc(gDefaultDesc(e))}">${esc(e.desc!=null?e.desc:"")}</textarea></label>
     <div class="field notefield"><label class="check"><input type="checkbox" data-note ${e.endNote?"checked":""}> Note after the last table</label>
       <input data-k="endNote" value="${esc(e.endNote||e._note||"")}" ${e.endNote?"":"disabled"} aria-label="Note after the last table" placeholder="e.g. No service on a Sunday"></div>
-    ${codes.length?`<div class="field">Key <span class="opt">What each code in the timetable means</span><div class="stack">${codes.map(k=>`<div class="keyrow"><span class="code">${esc(k)}</span><input data-code="${esc(k)}" value="${esc(gMeaning(k))}" placeholder="What does ${esc(k)} mean?" aria-label="Meaning of ${esc(k)}"></div>`).join("")}</div></div>`:""}
+    ${codes.length?`<div class="field">Key <span class="opt">What each code in the timetable means</span><div class="stack">${codes.map(k=>`<div class="keyrow"><input class="code" data-gcode="${esc(k)}" value="${esc(k)}" maxlength="12" aria-label="Code ${esc(k)}"><input data-code="${esc(k)}" value="${esc(gMeaning(k))}" placeholder="What does ${esc(k)} mean?" aria-label="Meaning of ${esc(k)}"></div>`).join("")}</div></div>`:""}
     <details class="fedit"${c.open.has(e.id)?" open":""}><summary>Days and directions</summary><div class="stack">
       ${e.sections.map((s,k)=>`<div class="gday" data-s="${k}"><div class="row"><label>Days <input data-sk="day" list="gDays" value="${esc(s.day||"")}"></label><label>Detail <input data-sk="sub" list="detailList" value="${esc(s.sub||"")}" placeholder="None"></label></div>
         <label>Direction <input data-sk="direction" value="${esc(gCleanDir(s.direction))}" placeholder="e.g. Sudbury > Colchester"></label>
@@ -6198,6 +6212,7 @@ function gWireEditor(li,b){
     const cb=li.querySelector("[data-note]"), ni=li.querySelector("[data-k=endNote]");
     cb.addEventListener("change",()=>{ni.disabled=!cb.checked; if(cb.checked){if(!ni.value.trim())ni.value="No service on a Sunday"; e.endNote=ni.value} else {e._note=e.endNote||ni.value; e.endNote=""} render()});
     li.querySelectorAll("[data-code]").forEach(inp=>inp.addEventListener("input",()=>{c.keyMeanings[inp.dataset.code]=inp.value;render()}));
+    li.querySelectorAll("[data-gcode]").forEach(inp=>inp.addEventListener("change",()=>{ if(gRenameCode(inp.dataset.gcode,inp.value)){render()} else inp.value=inp.dataset.gcode}));
     li.querySelectorAll(".gday").forEach(d=>{const s=e.sections[+d.dataset.s];
       d.querySelectorAll("[data-sk]").forEach(inp=>inp.addEventListener(inp.type==="checkbox"?"change":"input",()=>{s[inp.dataset.sk]=inp.type==="checkbox"?inp.checked:inp.value;
         if(inp.dataset.sk==="direction"&&!e.desc){const ta=li.querySelector("[data-k=desc]");if(ta)ta.placeholder=gDefaultDesc(e)} render()}))});
