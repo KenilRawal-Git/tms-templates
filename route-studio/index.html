@@ -4950,8 +4950,12 @@ async function scGeo(town,hint,near){
   let pts=g.m; if(hint){const h=naptanNorm(hint), hm=pts.filter(r=>[r.cn,r.lm,r.st].some(x=>x&&naptanNorm(x).includes(h))); if(hm.length)pts=hm}
   const c={lat:med(pts.map(r=>r.lat)),lon:med(pts.map(r=>r.lon))}, best=pts.reduce((a,b)=>scDist(b,c)<scDist(a,c)?b:a), p={lat:best.lat,lon:best.lon};
   SC_GEO.set(key,{p,many:groups.length>1?1:null}); return p}
-function scLines(r){return String(r.towns||"").split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const i=l.indexOf(","), town=i<0?l:l.slice(0,i).trim(), stop=i<0?"":l.slice(i+1).trim(), f=(r.fixed||{})[l];
-  return {town,stop,code:f&&f.code||"",lat:f?f.lat:NaN,lon:f?f.lon:NaN,line:l}})}
+function scLines(r){return String(r.towns||"").split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+  // "Grange Farm (51.96585, 1.32629)": the brackets give the position and are left off the name; the larger number is the latitude, so either order works for the UK
+  const pm=/\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)\s*$/.exec(l); let pa=NaN, po=NaN;
+  if(pm){const a=+pm[1], b=+pm[2]; if(Math.abs(a)>=Math.abs(b)){pa=a;po=b}else{pa=b;po=a}; l=l.slice(0,pm.index).trim()}
+  const i=l.indexOf(","), town=i<0?l:l.slice(0,i).trim(), stop=i<0?"":l.slice(i+1).trim(), f=(r.fixed||{})[l];
+  return {town,stop,code:f&&f.code||"",lat:pm?pa:(f?f.lat:NaN),lon:pm?po:(f?f.lon:NaN),line:l}})}
 function scRender(){
   const S=SCHOOL; [["scName","name"],["scTown","town"],["scStop","stop"],["scPos","pos"],["scLabel","label"],["scTitle","title"]].forEach(([id,k])=>{if(document.activeElement!==$(id))$(id).value=S[k]||""});
   document.querySelectorAll('input[name=scShow]').forEach(r=>r.checked=r.value===S.show); $("scLabelWrap").hidden=S.show!=="label"; $("scImgWrap").hidden=S.show!=="image";
